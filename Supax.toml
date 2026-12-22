@@ -1,0 +1,17 @@
+[package]
+name = "csv"
+version = "0.1.2"
+description = "CSV reading and writing"
+license = "MIT"
+repository = "https://github.com/supax0/csv"
+
+[package.names]
+ar = "سي_اس_في"
+
+[dependencies]
+
+[dev-dependencies]
+json = "0.1.2"
+
+[lib]
+path = "src/csv.sn"
