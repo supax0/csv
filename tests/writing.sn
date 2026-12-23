@@ -1,0 +1,82 @@
+// Writing CSV: writeTests of src/encoding/csv/writer_test.go in Go go1.23.4,
+// with the line ends of RFC 4180 between records, and the single empty field of
+// Lib/test/test_csv.py in CPython v3.13.0 (test_writerows, test_write_empty_fields)
+// and csv-core/src/writer.rs of rust-csv 1.3.0: written as "" so that it is read
+// back.
+import std.debug.assert;
+import std.debug.location;
+import std.text.from_bytes;
+import csv;
+
+def record_of(fields: vector string): csv_record {
+    let out: csv_record = { الحقول: fields };
+    return out;
+}
+
+def text_of(records: vector csv_record): string {
+    let document: csv_document = { السجلات: records };
+    return stringify_csv(&document);
+}
+
+// One record is written as expected, and read back as it was.
+@@track_caller
+def writes(fields: vector string, expected: string, _place: source_location): unit {
+    let document: csv_document = { السجلات: [record_of(fields)] };
+    let text: string = stringify_csv(&document);
+    assert(text == expected);
+    match parse_csv(&text) with
+    | result.err(_) -> { assert(false); }
+    | result.ok(back) -> {
+        assert(csv_record_count(&back) == 1);
+        assert(stringify_csv(&back) == text);
+        match csv_record_at(&back, 0) with
+        | option.none -> { assert(false); }
+        | option.some(record) -> {
+            assert(csv_field_count(&record) == length(document.السجلات[0].الحقول) as uint);
+            for i in 0..length(document.السجلات[0].الحقول) {
+                match csv_field_at(&record, i as uint) with
+                | option.none -> { assert(false); }
+                | option.some(field) -> { assert(field == copy_text(&document.السجلات[0].الحقول[i as uint])); };
+            };
+        };
+    };
+}
+
+@@test
+def fields_are_quoted_when_they_must_be(): unit {
+    writes(["abc"], "abc");
+    writes(["\"abc\""], "\"\"\"abc\"\"\"");
+    writes(["a\"b"], "\"a\"\"b\"");
+    writes(["\"a\"b\""], "\"\"\"a\"\"b\"\"\"");
+    writes(["abc,def"], "\"abc,def\"");
+    writes(["abc", "def"], "abc,def");
+    writes(["abc\ndef"], "\"abc\ndef\"");
+    writes(["abc\rdef"], "\"abc\rdef\"");
+    writes(["مرحبا", ",م"], "مرحبا,\",م\"");
+}
+
+@@test
+def empty_fields(): unit {
+    writes(["", ""], ",");
+    writes(["", "", ""], ",,");
+    writes(["", "", "a"], ",,a");
+    writes(["", "a", ""], ",a,");
+    writes(["a", "", ""], "a,,");
+    writes(["a", "", "a"], "a,,a");
+}
+
+@@test
+def a_single_empty_field_is_not_lost(): unit {
+    writes([""], "\"\"");
+    assert(text_of([record_of(["a"]), record_of([""])]) == "a\r\n\"\"");
+    match parse_csv(&"a\r\n\"\"") with
+    | result.err(_) -> { assert(false); }
+    | result.ok(document) -> { assert(csv_record_count(&document) == 2); };
+}
+
+@@test
+def records_are_separated_by_crlf(): unit {
+    assert(text_of([record_of(["abc"]), record_of(["def"])]) == "abc\r\ndef");
+    assert(text_of([record_of(["a", "b"]), record_of(["c"]), record_of(["\"", "\n"])]) == "a,b\r\nc\r\n\"\"\"\",\"\n\"");
+    assert(text_of([]) == "");
+}

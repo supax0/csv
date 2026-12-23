@@ -1,11 +1,10 @@
-// CSV parsing and row count: csv_escaping.
+// CSV parsing and row count: csv_writer.
 import std.io.println;
 import std.text.number;
 import csv;
 
-
 def main(): int {
-    let source: string = "name,score\nAda,7\nNoor,20\n";
+    let source: string = "name,score\nAda,8\nNoor,20\n";
     match parse_csv(&source) with
     | result.ok(document) -> { println(uint_to_text(csv_record_count(&document))); }
     | result.err(_) -> { return 1; };

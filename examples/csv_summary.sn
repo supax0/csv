@@ -3,7 +3,6 @@ import std.io.println;
 import std.text.number;
 import csv;
 
-
 def main(): int {
     let source: string = "name,score\nNoor,8\nAdam,10\n";
     match parse_csv(&source) with

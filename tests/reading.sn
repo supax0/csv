@@ -1,0 +1,150 @@
+// Reading CSV: the cases of csv-core/src/reader.rs of rust-csv 1.3.0 that RFC
+// 4180 defines, and the refusals this package documents where that library
+// guesses.
+import std.debug.assert;
+import std.debug.location;
+import std.text.from_bytes;
+import std.process.panic;
+import csv;
+
+// Shows a document as its fields between brackets, one group per record.
+def shown(text: string): string {
+    match parse_csv(&text) with
+    | result.err(error) -> {
+        match error with
+        | csv_error_kind.اقتباس_غير_مغلق(_) -> { return "unclosed quote"; }
+        | csv_error_kind.اقتباس_في_حقل_غير_مقتبس(_) -> { return "quote in an unquoted field"; }
+        | csv_error_kind.محرف_بعد_اقتباس(_) -> { return "text after a quote"; }
+        | csv_error_kind.عودة_سطر_مفردة(_) -> { return "lone carriage return"; };
+    }
+    | result.ok(document) -> {
+        let out: mutable vector u8 = [];
+        for r in 0..(csv_record_count(&document) as int) {
+            match csv_record_at(&document, r as uint) with
+            | option.none -> { panic("a counted record is missing"); }
+            | option.some(record) -> {
+                append(out, 0x5B);
+                for f in 0..(csv_field_count(&record) as int) {
+                    if (f > 0) { append(out, 0x7C); };
+                    match csv_field_at(&record, f as uint) with
+                    | option.none -> { panic("a counted field is missing"); }
+                    | option.some(field) -> { append_text_bytes(&mutable out, field); };
+                };
+                append(out, 0x5D);
+            };
+        };
+        return from_bytes(&out);
+    };
+}
+
+@@test
+def one_record(): unit {
+    let endings: vector string = ["", "\n", "\r\n"];
+    for ending in &endings {
+        assert(shown(join("a", ending)) == "[a]");
+        assert(shown(join("a,b,c", ending)) == "[a|b|c]");
+        assert(shown(join("a,b,", ending)) == "[a|b|]");
+        assert(shown(join(",", ending)) == "[|]");
+    };
+}
+
+def join(left: string, right: &string): string {
+    let out: mutable vector u8 = bytes_from_text(left);
+    append_text_bytes(&mutable out, copy_text(right));
+    return from_bytes(&out);
+}
+
+@@test
+def many_records(): unit {
+    assert(shown("a\nb") == "[a][b]");
+    assert(shown("a,b,c\nx,y,z\n") == "[a|b|c][x|y|z]");
+    assert(shown("a,b,\r\nx,y,\r\n") == "[a|b|][x|y|]");
+    // Both line ends in one document, and records of different lengths.
+    assert(shown("a\r\nb,c\nd,e,f") == "[a][b|c][d|e|f]");
+}
+
+@@test
+def an_empty_document_has_no_records(): unit {
+    assert(shown("") == "");
+    // In the grammar of RFC 4180 a record is at least one field, which may be
+    // empty, so an empty line is one empty field.
+    assert(shown("\n") == "[]");
+    assert(shown("\r\n\r\n") == "[][]");
+    assert(shown("a\n\nb") == "[a][][b]");
+}
+
+@@test
+def quoted_fields(): unit {
+    assert(shown("\"\"") == "[]");
+    assert(shown("\"\"\n") == "[]");
+    assert(shown("\" \"") == "[ ]");
+    assert(shown("\" a \"") == "[ a ]");
+    assert(shown("\"aaa\",\"b\r\nbb\",\"ccc\"\r\nzzz,yyy,xxx") == "[aaa|b\r\nbb|ccc][zzz|yyy|xxx]");
+    // The example of RFC 4180 section 2, rule 7.
+    assert(shown("\"aaa\",\"b\"\"bb\",\"ccc\"") == "[aaa|b\"bb|ccc]");
+    assert(shown("\"a,b\",\"\",c") == "[a,b||c]");
+    assert(shown("\"\"\"\"") == "[\"]");
+    assert(shown("\"a\rb\"") == "[a\rb]");
+}
+
+@@test
+def spaces_and_other_text_belong_to_the_field(): unit {
+    assert(shown(" a , b ") == "[ a | b ]");
+    assert(shown("a;b\tc") == "[a;b\tc]");
+    assert(shown("مرحبا,😀") == "[مرحبا|😀]");
+    assert(shown("a'b,'c'") == "[a'b|'c']");
+}
+
+@@test
+def malformed_input_is_refused(): unit {
+    let unclosed: string = "unclosed quote";
+    assert(shown("\"") == unclosed);
+    assert(shown("\"a") == unclosed);
+    assert(shown("a,\"b\nc") == unclosed);
+    assert(shown("\"a\"\"") == unclosed);
+    assert(shown("a\"b") == "quote in an unquoted field");
+    assert(shown("  \"a\"  ") == "quote in an unquoted field");
+    assert(shown("\"a\"b") == "text after a quote");
+    assert(shown("\"a\" ,b") == "text after a quote");
+    assert(shown("\"a\"\r") == "lone carriage return");
+    assert(shown("a\rb") == "lone carriage return");
+    assert(shown("a\r") == "lone carriage return");
+}
+
+@@track_caller
+def fails_at(text: string, expected: uint, _place: source_location): unit {
+    match parse_csv(&text) with
+    | result.ok(_) -> { panic("malformed input was accepted"); }
+    | result.err(error) -> {
+        match error with
+        | csv_error_kind.اقتباس_غير_مغلق(at) -> { assert(at == expected); }
+        | csv_error_kind.اقتباس_في_حقل_غير_مقتبس(at) -> { assert(at == expected); }
+        | csv_error_kind.محرف_بعد_اقتباس(at) -> { assert(at == expected); }
+        | csv_error_kind.عودة_سطر_مفردة(at) -> { assert(at == expected); };
+    };
+}
+
+@@test
+def an_error_carries_its_place(): unit {
+    // The byte that is wrong, or the end of the input for a quote never closed.
+    fails_at("a,\"b", 4);
+    fails_at("x\nab\"c", 4);
+    fails_at("\"a\"b", 3);
+    fails_at("ab\rc", 2);
+}
+
+@@test
+def places_past_the_end_hold_nothing(): unit {
+    match parse_csv(&"a,b\nc") with
+    | result.err(_) -> { assert(false); }
+    | result.ok(document) -> {
+        assert(csv_record_count(&document) == 2);
+        match csv_record_at(&document, 2) with | option.some(_) -> { assert(false); } | option.none -> { };
+        match csv_record_at(&document, 1) with
+        | option.none -> { assert(false); }
+        | option.some(record) -> {
+            assert(csv_field_count(&record) == 1);
+            match csv_field_at(&record, 1) with | option.some(_) -> { assert(false); } | option.none -> { };
+        };
+    };
+}
