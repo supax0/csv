@@ -1,6 +1,6 @@
 // Summarize the number of CSV rows in an offline document.
-import std.io.println;
-import std.text.number;
+import std.io.stdio.println;
+import std.string.number;
 import csv;
 
 def main(): int {

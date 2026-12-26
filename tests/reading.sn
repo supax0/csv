@@ -1,10 +1,9 @@
 // Reading CSV: the cases of csv-core/src/reader.rs of rust-csv 1.3.0 that RFC
 // 4180 defines, and the refusals this package documents where that library
 // guesses.
-import std.debug.assert;
-import std.debug.location;
-import std.text.from_bytes;
-import std.process.panic;
+import std.panicking;
+import std.panic.location;
+import std.string.from_bytes;
 import csv;
 
 // Shows a document as its fields between brackets, one group per record.

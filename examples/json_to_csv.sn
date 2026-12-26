@@ -1,10 +1,10 @@
 // JSON to CSV: read a string and a number from a JSON object, write them as a CSV row under
 // a header and check that the CSV parses.
-import std.io.println;
+import std.io.stdio.println;
 import json.parse;
 import json.value;
 import csv;
-import std.text.transform;
+import std.slice.join;
 
 def main(): int {
     let source: string = "{\"name\":\"Ali\",\"age\":31}";

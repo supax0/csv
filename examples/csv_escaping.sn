@@ -1,6 +1,6 @@
 // CSV parsing and row count: csv_escaping.
-import std.io.println;
-import std.text.number;
+import std.io.stdio.println;
+import std.string.number;
 import csv;
 
 def main(): int {

@@ -1,6 +1,6 @@
 // Reading CSV records and fields, including a quoted field with a comma.
-import std.io.println;
-import std.text.number;
+import std.io.stdio.println;
+import std.string.number;
 import csv;
 
 def main(): int {
